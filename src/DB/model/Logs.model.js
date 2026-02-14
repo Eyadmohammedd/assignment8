@@ -1,43 +1,36 @@
-import mongoose from "mongoose";
+import { getDb } from "../connection.db.js";
 
-const logsSchema = new mongoose.Schema({
-  message: {
-    type: String,
-    required: true,
-  },
-  level: {
-    type: String,
-    enum: ["info", "warn", "error"],
-    default: "info",
-  },
-  timestamp: {
-    type: Date,
-    default: Date.now,
-  },
-});
+const COLLECTION = "logs";
 
-// Create capped collection for logs
 export const createCappedLogsCollection = async () => {
-  const connection = mongoose.connection;
-
+  const db = getDb();
   try {
-    // Drop collection if it exists
-    await connection
-      .collection("logs")
+    // Drop if exists
+    await db
+      .collection(COLLECTION)
       .drop()
       .catch(() => {});
-
-    // Create capped collection (1MB size limit)
-    await connection.createCollection("logs", {
+    await db.createCollection(COLLECTION, {
       capped: true,
-      size: 1048576, // 1MB in bytes
-      max: 100, // Optional: max number of documents
+      size: 1048576,
+      max: 100,
     });
-
     console.log("Capped logs collection created ✅");
   } catch (error) {
     console.error("Error creating capped collection:", error);
   }
 };
 
-export const Logs = mongoose.models.Logs || mongoose.model("Logs", logsSchema);
+const getCollection = () => getDb().collection(COLLECTION);
+
+export const Logs = {
+  insert: async (doc) => {
+    const res = await getCollection().insertOne(doc);
+    return { _id: res.insertedId, ...doc };
+  },
+  findOne: (q) => getCollection().findOne(q),
+  collection: {
+    raw: () => getCollection(),
+    createIndex: (spec, opts) => getCollection().createIndex(spec, opts),
+  },
+};
